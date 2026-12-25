@@ -3,6 +3,7 @@ package helps
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
@@ -12,18 +13,25 @@ import (
 
 // MistralVibeCredentials holds resolved transport credentials for a Mistral Vibe auth record.
 type MistralVibeCredentials struct {
-	BaseURL        string
-	BearerToken    string
-	OrganizationID string
-	WorkspaceID    string
-	AuthMode       string
-	Issuer         string
-	ClientID       string
-	Audience       string
+	BaseURL          string
+	BearerToken      string
+	IDToken          string
+	AccessToken      string
+	RefreshToken     string
+	APIKey           string
+	Subject          string
+	OrganizationID   string
+	WorkspaceID      string
+	AuthMode         string
+	Issuer           string
+	ClientID         string
+	Audience         string
+	ExpiresAt        float64
+	IDTokenExpiresAt float64
 }
 
 // ResolveMistralVibeCredentials extracts the effective API endpoint, bearer token,
-// and OIDC tenant headers from a Mistral Vibe Auth record.
+// OIDC token bundle fields, and tenant headers from a Mistral Vibe Auth record.
 func ResolveMistralVibeCredentials(auth *cliproxyauth.Auth) MistralVibeCredentials {
 	creds := MistralVibeCredentials{
 		BaseURL:  mistralvibe.DefaultAPIBaseURL,
@@ -50,7 +58,7 @@ func ResolveMistralVibeCredentials(auth *cliproxyauth.Auth) MistralVibeCredentia
 		return ""
 	}
 
-	var idToken, accessToken, apiKey string
+	var expiredStr, idTokenExpiredStr string
 	if ts, ok := auth.Storage.(*mistralvibe.TokenStorage); ok && ts != nil {
 		if strings.TrimSpace(ts.BaseURL) != "" {
 			creds.BaseURL = strings.TrimRight(strings.TrimSpace(ts.BaseURL), "/")
@@ -67,11 +75,15 @@ func ResolveMistralVibeCredentials(auth *cliproxyauth.Auth) MistralVibeCredentia
 		if strings.TrimSpace(ts.Audience) != "" {
 			creds.Audience = strings.TrimRight(strings.TrimSpace(ts.Audience), "/")
 		}
-		idToken = strings.TrimSpace(ts.IDToken)
-		accessToken = strings.TrimSpace(ts.AccessToken)
-		apiKey = strings.TrimSpace(ts.APIKey)
+		creds.IDToken = strings.TrimSpace(ts.IDToken)
+		creds.AccessToken = strings.TrimSpace(ts.AccessToken)
+		creds.RefreshToken = strings.TrimSpace(ts.RefreshToken)
+		creds.APIKey = strings.TrimSpace(ts.APIKey)
+		creds.Subject = strings.TrimSpace(ts.Subject)
 		creds.OrganizationID = strings.TrimSpace(ts.OrganizationID)
 		creds.WorkspaceID = strings.TrimSpace(ts.WorkspaceID)
+		expiredStr = strings.TrimSpace(ts.Expired)
+		idTokenExpiredStr = strings.TrimSpace(ts.IDTokenExpired)
 	}
 
 	if v := readMeta("base_url"); v != "" {
@@ -90,13 +102,19 @@ func ResolveMistralVibeCredentials(auth *cliproxyauth.Auth) MistralVibeCredentia
 		creds.Audience = strings.TrimRight(v, "/")
 	}
 	if v := readMeta("id_token"); v != "" {
-		idToken = v
+		creds.IDToken = v
 	}
 	if v := readMeta("access_token"); v != "" {
-		accessToken = v
+		creds.AccessToken = v
+	}
+	if v := readMeta("refresh_token"); v != "" {
+		creds.RefreshToken = v
 	}
 	if v := readMeta("api_key"); v != "" {
-		apiKey = v
+		creds.APIKey = v
+	}
+	if v := readMeta("subject"); v != "" {
+		creds.Subject = v
 	}
 	if v := readMeta("organization_id"); v != "" {
 		creds.OrganizationID = v
@@ -104,20 +122,50 @@ func ResolveMistralVibeCredentials(auth *cliproxyauth.Auth) MistralVibeCredentia
 	if v := readMeta("workspace_id"); v != "" {
 		creds.WorkspaceID = v
 	}
+	if v := readMeta("expired"); v != "" {
+		expiredStr = v
+	}
+	if v := readMeta("id_token_expired"); v != "" {
+		idTokenExpiredStr = v
+	}
 
-	if creds.AuthMode == mistralvibe.AuthModeAPIKey || (idToken == "" && accessToken == "" && apiKey != "") {
+	if creds.AuthMode == mistralvibe.AuthModeAPIKey || (creds.IDToken == "" && creds.AccessToken == "" && creds.APIKey != "") {
 		creds.AuthMode = mistralvibe.AuthModeAPIKey
-		creds.BearerToken = apiKey
+		creds.BearerToken = creds.APIKey
 		creds.OrganizationID = ""
 		creds.WorkspaceID = ""
 		return creds
 	}
 
 	creds.AuthMode = mistralvibe.AuthModeOIDC
-	if idToken != "" {
-		creds.BearerToken = idToken
+	if creds.IDToken != "" {
+		creds.BearerToken = creds.IDToken
 	} else {
-		creds.BearerToken = accessToken
+		creds.BearerToken = creds.AccessToken
+	}
+
+	if expiredStr != "" {
+		if ts, err := time.Parse(time.RFC3339, expiredStr); err == nil {
+			creds.ExpiresAt = float64(ts.Unix())
+		}
+	}
+	if idTokenExpiredStr != "" {
+		if ts, err := time.Parse(time.RFC3339, idTokenExpiredStr); err == nil {
+			creds.IDTokenExpiresAt = float64(ts.Unix())
+		}
+	}
+	if creds.IDToken != "" && (creds.Subject == "" || creds.IDTokenExpiresAt == 0) {
+		if claims, err := mistralvibe.ParseIDTokenClaims(creds.IDToken); err == nil && claims != nil {
+			if creds.Subject == "" && claims.Subject != "" {
+				creds.Subject = claims.Subject
+			}
+			if creds.IDTokenExpiresAt == 0 && !claims.ExpiresAt.IsZero() {
+				creds.IDTokenExpiresAt = float64(claims.ExpiresAt.Unix())
+			}
+		}
+	}
+	if creds.ExpiresAt == 0 {
+		creds.ExpiresAt = creds.IDTokenExpiresAt
 	}
 	return creds
 }

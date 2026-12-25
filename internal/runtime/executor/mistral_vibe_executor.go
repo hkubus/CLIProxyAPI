@@ -168,6 +168,16 @@ func (e *MistralVibeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Au
 	body = doc.Bytes()
 	reporter.SetTranslatedReasoningEffort(body, to.String())
 
+	acpDecision, errACPDecision := helps.ResolveMistralVibeACPDecision(auth, body)
+	if errACPDecision != nil {
+		err = mistralVibeACPErrorToStatus(errACPDecision)
+		return resp, err
+	}
+	if acpDecision.UseACP {
+		resp, err = e.executeACP(ctx, auth, creds, acpDecision, req, opts, to, responseFormat, body, upstreamModel, reporter)
+		return resp, err
+	}
+
 	endpoint := helps.ResolveMistralVibeChatURL(creds.BaseURL)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -293,6 +303,15 @@ func (e *MistralVibeExecutor) ExecuteStream(ctx context.Context, auth *cliproxya
 	helps.ApplyPayloadConfigWithRequestDoc(e.cfg, baseModel, to.String(), from.String(), "", doc, originalTranslated, requestedModel, requestPath, opts.Headers)
 	body = doc.Bytes()
 	reporter.SetTranslatedReasoningEffort(body, to.String())
+
+	acpDecision, errACPDecision := helps.ResolveMistralVibeACPDecision(auth, body)
+	if errACPDecision != nil {
+		err = mistralVibeACPErrorToStatus(errACPDecision)
+		return nil, err
+	}
+	if acpDecision.UseACP {
+		return e.executeACPStream(ctx, auth, creds, acpDecision, req, opts, from, to, responseFormat, originalPayload, body, upstreamModel, reporter)
+	}
 
 	endpoint := helps.ResolveMistralVibeChatURL(creds.BaseURL)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
@@ -618,4 +637,233 @@ func mistralVibeChunkHasFinishReason(payload []byte) bool {
 	}
 	fr := ojson.GetBytesNoCopy(payload, "choices.0.finish_reason")
 	return fr.Exists() && fr.Type == ojson.String && strings.TrimSpace(fr.String()) != ""
+}
+
+func mistralVibeACPErrorToStatus(err error) error {
+	if err == nil {
+		return nil
+	}
+	var acpErr *helps.MistralVibeACPError
+	if errors.As(err, &acpErr) {
+		return statusErr{code: acpErr.StatusCode(), msg: acpErr.Error(), cause: acpErr}
+	}
+	return err
+}
+
+func (e *MistralVibeExecutor) executeACP(
+	ctx context.Context,
+	auth *cliproxyauth.Auth,
+	creds helps.MistralVibeCredentials,
+	decision helps.MistralVibeACPDecision,
+	req cliproxyexecutor.Request,
+	opts cliproxyexecutor.Options,
+	to sdktranslator.Format,
+	responseFormat sdktranslator.Format,
+	body []byte,
+	upstreamModel string,
+	reporter *helps.UsageReporter,
+) (cliproxyexecutor.Response, error) {
+	promptReq, errPrompt := helps.BuildMistralVibeACPPromptRequest(body, upstreamModel)
+	if errPrompt != nil {
+		return cliproxyexecutor.Response{}, mistralVibeACPErrorToStatus(errPrompt)
+	}
+	if promptReq.Model != "" {
+		reporter.SetUpstreamModel(promptReq.Model)
+	}
+
+	var authID, authLabel, authType, authValue string
+	if auth != nil {
+		authID = auth.ID
+		authLabel = auth.Label
+		authType, authValue = auth.AccountInfo()
+	}
+	helps.RecordAPIRequest(ctx, e.cfg, helps.UpstreamRequestLog{
+		URL:       "acp://" + decision.Command,
+		Method:    "ACP",
+		Headers:   http.Header{"X-Mistral-Vibe-Transport": []string{"acp"}},
+		Body:      body,
+		Provider:  e.Identifier(),
+		AuthID:    authID,
+		AuthLabel: authLabel,
+		AuthType:  authType,
+		AuthValue: authValue,
+	})
+
+	acpRes, errRun := helps.RunMistralVibeACP(ctx, e.cfg, auth, creds, decision, promptReq, helps.MistralVibeACPCallbacks{})
+	if errRun != nil {
+		helps.RecordAPIResponseError(ctx, e.cfg, errRun)
+		return cliproxyexecutor.Response{}, mistralVibeACPErrorToStatus(errRun)
+	}
+
+	responseModel := promptReq.Model
+	if responseModel == "" {
+		responseModel = upstreamModel
+	}
+	openAIBody := helps.BuildMistralVibeACPChatCompletion(helps.NewMistralVibeACPCompletionID(), responseModel, acpRes)
+	headers := http.Header{
+		"Content-Type":             []string{"application/json"},
+		"X-Mistral-Vibe-Transport": []string{"acp"},
+	}
+	helps.RecordAPIResponseMetadata(ctx, e.cfg, http.StatusOK, headers.Clone())
+	helps.AppendAPIResponseChunk(ctx, e.cfg, openAIBody)
+
+	reporter.ObserveResponseModel(openAIBody)
+	var param any
+	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, openAIBody, &param)
+	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
+		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+	}
+	reporter.Publish(ctx, helps.ParseOpenAIUsage(openAIBody))
+	if responseFormat == sdktranslator.FormatOpenAIResponse {
+		out = helps.EnsureResponsesUsageDetails(out)
+	}
+	return cliproxyexecutor.Response{Payload: out, Headers: headers}, nil
+}
+
+func (e *MistralVibeExecutor) executeACPStream(
+	ctx context.Context,
+	auth *cliproxyauth.Auth,
+	creds helps.MistralVibeCredentials,
+	decision helps.MistralVibeACPDecision,
+	req cliproxyexecutor.Request,
+	opts cliproxyexecutor.Options,
+	from sdktranslator.Format,
+	to sdktranslator.Format,
+	responseFormat sdktranslator.Format,
+	originalPayload []byte,
+	body []byte,
+	upstreamModel string,
+	reporter *helps.UsageReporter,
+) (*cliproxyexecutor.StreamResult, error) {
+	promptReq, errPrompt := helps.BuildMistralVibeACPPromptRequest(body, upstreamModel)
+	if errPrompt != nil {
+		return nil, mistralVibeACPErrorToStatus(errPrompt)
+	}
+	if promptReq.Model != "" {
+		reporter.SetUpstreamModel(promptReq.Model)
+	}
+
+	var authID, authLabel, authType, authValue string
+	if auth != nil {
+		authID = auth.ID
+		authLabel = auth.Label
+		authType, authValue = auth.AccountInfo()
+	}
+	helps.RecordAPIRequest(ctx, e.cfg, helps.UpstreamRequestLog{
+		URL:       "acp://" + decision.Command,
+		Method:    "ACP",
+		Headers:   http.Header{"X-Mistral-Vibe-Transport": []string{"acp"}},
+		Body:      body,
+		Provider:  e.Identifier(),
+		AuthID:    authID,
+		AuthLabel: authLabel,
+		AuthType:  authType,
+		AuthValue: authValue,
+	})
+
+	headers := http.Header{
+		"Content-Type":             []string{"text/event-stream"},
+		"X-Mistral-Vibe-Transport": []string{"acp"},
+	}
+	helps.RecordAPIResponseMetadata(ctx, e.cfg, http.StatusOK, headers.Clone())
+
+	responseModel := promptReq.Model
+	if responseModel == "" {
+		responseModel = upstreamModel
+	}
+	completionID := helps.NewMistralVibeACPCompletionID()
+	created := time.Now().Unix()
+
+	out := make(chan cliproxyexecutor.StreamChunk)
+	go func() {
+		defer close(out)
+
+		claudeInputTokens := helps.NewClaudeInputTokenState(from, to, responseFormat, originalPayload)
+		var streamUsage helps.StreamUsageBuffer
+		var terminalDelivered bool
+		defer func() {
+			if errCtx := ctx.Err(); errCtx != nil && !terminalDelivered {
+				if !streamUsage.PublishFailure(ctx, reporter, errCtx) {
+					reporter.PublishFailure(ctx, errCtx)
+				}
+				return
+			}
+			streamUsage.Publish(ctx, reporter)
+		}()
+
+		var param any
+		helps.InitializeApplyPatchStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, &param)
+		sentRole := false
+
+		emitData := func(payload []byte) error {
+			streamLine := append([]byte("data: "), payload...)
+			helps.AppendAPIResponseChunk(ctx, e.cfg, streamLine)
+			reporter.ObserveResponseModel(streamLine)
+			streamUsage.ObserveOpenAIStream(streamLine)
+			chunks := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, streamLine, &param, claudeInputTokens)
+			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
+			for i := range chunks {
+				select {
+				case out <- cliproxyexecutor.StreamChunk{Payload: chunks[i]}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			if helps.StopApplyPatchStream(ctx, param, reporter, out, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}) {
+				return statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+			}
+			return nil
+		}
+
+		acpRes, errRun := helps.RunMistralVibeACP(ctx, e.cfg, auth, creds, decision, promptReq, helps.MistralVibeACPCallbacks{
+			OnThought: func(chunk string) error {
+				includeRole := !sentRole
+				sentRole = true
+				delta := helps.BuildMistralVibeACPStreamDelta(completionID, responseModel, created, "", chunk, includeRole)
+				return emitData(delta)
+			},
+			OnText: func(chunk string) error {
+				includeRole := !sentRole
+				sentRole = true
+				delta := helps.BuildMistralVibeACPStreamDelta(completionID, responseModel, created, chunk, "", includeRole)
+				return emitData(delta)
+			},
+		})
+		if errRun != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			statusError := mistralVibeACPErrorToStatus(errRun)
+			helps.RecordAPIResponseError(ctx, e.cfg, statusError)
+			if !streamUsage.PublishFailure(ctx, reporter, statusError) {
+				reporter.PublishFailure(ctx, statusError)
+			}
+			select {
+			case out <- cliproxyexecutor.StreamChunk{Err: statusError}:
+			case <-ctx.Done():
+			}
+			return
+		}
+
+		if !sentRole {
+			delta := helps.BuildMistralVibeACPStreamDelta(completionID, responseModel, created, "", "", true)
+			if errEmit := emitData(delta); errEmit != nil {
+				return
+			}
+		}
+
+		finalChunk := helps.BuildMistralVibeACPStreamFinal(completionID, responseModel, created, acpRes.FinishReason, acpRes.Usage)
+		if errEmit := emitData(finalChunk); errEmit != nil {
+			return
+		}
+		if errEmit := emitData([]byte("[DONE]")); errEmit != nil {
+			return
+		}
+		if helps.EndApplyPatchStream(ctx, param, reporter, out, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}) {
+			return
+		}
+		terminalDelivered = true
+	}()
+
+	return &cliproxyexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }

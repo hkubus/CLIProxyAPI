@@ -7326,6 +7326,62 @@
       ]
     },
     {
+      "id": "mistral-5-0-flash",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral 5.0 Flash",
+      "version": "5.0",
+      "description": "Mistral 5.0 Flash via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-5-0-nano",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral 5.0 Nano",
+      "version": "5.0",
+      "description": "Mistral 5.0 Nano via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
       "id": "mistral-5-flash",
       "object": "model",
       "created": 1767225600,
