@@ -7602,6 +7602,201 @@
       "supportedOutputModalities": [
         "text"
       ]
+    },
+    {
+      "id": "zai-glm-5-3",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.3",
+      "version": "5.3",
+      "description": "Z.ai GLM 5.3 via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "zai-glm-5-4",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.4",
+      "version": "5.4",
+      "description": "Z.ai GLM 5.4 via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "zai-glm-5-4-eu",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.4 (EU)",
+      "version": "5.4",
+      "description": "Z.ai GLM 5.4 EU via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "zai-glm-5-3-flash",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.3 Flash",
+      "version": "5.3",
+      "description": "Z.ai GLM 5.3 Flash via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "zai-glm-5-3-flash-eu",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.3 Flash (EU)",
+      "version": "5.3",
+      "description": "Z.ai GLM 5.3 Flash EU via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "zai-glm-5-3-flash-vibe-free",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "z.ai",
+      "type": "mistral-vibe",
+      "display_name": "GLM 5.3 Flash (Vibe Free)",
+      "version": "5.3",
+      "description": "Z.ai GLM 5.3 Flash (Vibe Free tier) via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "deepseek-v4-1-flash-1017",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "deepseek",
+      "type": "mistral-vibe",
+      "display_name": "DeepSeek V4.1 Flash",
+      "version": "4.1",
+      "description": "DeepSeek V4.1 Flash via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "zero_allowed": true
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
     }
   ]
 }

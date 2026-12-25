@@ -28,7 +28,7 @@ var oauthProviders = []oauthProvider{
 	{"xAI", "xai-auth-url", "⬛", true},
 	{"Meta", "meta-auth-url", "🔵", true},
 	{"Google AI Ultra", "google-ultra-auth-url", "🔷", false},
-	{"Mistral Vibe", "mistral-vibe-auth-url", "🟠", false},
+	{"Mistral Vibe", "mistral-vibe-auth-url", "🟠", true},
 }
 
 // oauthTabModel handles OAuth login flows.

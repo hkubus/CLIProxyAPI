@@ -104,7 +104,7 @@ func DoMistralVibeImport(cfg *config.Config, vibeHome string) {
 			tenant,
 		)
 	} else if imported.APIKey != "" {
-		record = sdkAuth.BuildMistralVibeAPIKeyAuth(imported.APIKey, "imported", mistralvibe.DefaultAPIBaseURL)
+		record = sdkAuth.BuildMistralVibeAPIKeyAuth(imported.APIKey, "", mistralvibe.DefaultAPIBaseURL)
 	}
 	if record == nil {
 		log.Errorf("Mistral Vibe import failed: could not build credential record")

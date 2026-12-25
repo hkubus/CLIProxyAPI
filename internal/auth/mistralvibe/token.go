@@ -140,23 +140,46 @@ func ParseIDTokenClaims(rawToken string) (*IDTokenClaims, error) {
 }
 
 // CredentialFileName builds a safe, deterministic filename for a Mistral Vibe credential.
-func CredentialFileName(email, subject, orgID string) string {
-	identifier := strings.TrimSpace(email)
-	if identifier == "" {
-		identifier = strings.TrimSpace(subject)
+// Including a short hash of the tenant (organization/workspace) or OIDC subject ensures
+// multiple users — and even the same user across different organizations or workspaces —
+// never overwrite one another's auth files.
+func CredentialFileName(email, subject, orgID, workspaceID string) string {
+	email = strings.TrimSpace(email)
+	subject = strings.TrimSpace(subject)
+	orgID = strings.TrimSpace(orgID)
+	workspaceID = strings.TrimSpace(workspaceID)
+
+	identity := ""
+	switch {
+	case orgID != "" && workspaceID != "":
+		identity = orgID + ":" + workspaceID
+	case orgID != "":
+		identity = orgID
+	case subject != "":
+		identity = subject
 	}
-	if identifier == "" {
-		identifier = strings.TrimSpace(orgID)
+
+	var hashPart string
+	if identity != "" {
+		sum := sha256.Sum256([]byte(identity))
+		hashPart = fmt.Sprintf("%x", sum[:4])
 	}
-	if identifier == "" {
-		return fmt.Sprintf("%s-%d.json", ProviderID, time.Now().UnixMilli())
+
+	if email != "" {
+		sanitizedEmail := sanitizeIdentifier(email)
+		if sanitizedEmail == "" || len(sanitizedEmail) > 100 {
+			sum := sha256.Sum256([]byte(email))
+			sanitizedEmail = fmt.Sprintf("user-%x", sum[:6])
+		}
+		if hashPart != "" {
+			return fmt.Sprintf("%s-%s-%s.json", ProviderID, hashPart, sanitizedEmail)
+		}
+		return fmt.Sprintf("%s-%s.json", ProviderID, sanitizedEmail)
 	}
-	sanitized := sanitizeIdentifier(identifier)
-	if sanitized == "" || len(sanitized) > 120 {
-		sum := sha256.Sum256([]byte(identifier))
-		sanitized = fmt.Sprintf("user-%x", sum[:8])
+	if hashPart != "" {
+		return fmt.Sprintf("%s-%s.json", ProviderID, hashPart)
 	}
-	return fmt.Sprintf("%s-%s.json", ProviderID, sanitized)
+	return fmt.Sprintf("%s-%d.json", ProviderID, time.Now().UnixMilli())
 }
 
 // APIKeyCredentialFileName builds a safe filename for an imported Mistral Vibe API key credential.

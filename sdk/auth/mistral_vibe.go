@@ -332,7 +332,7 @@ func BuildMistralVibeOIDCAuth(tokenResp *mistralvibe.TokenResponse, oidcCfg mist
 		oidcCfg.APIBaseURL = mistralvibe.DefaultAPIBaseURL
 	}
 
-	fileName := mistralvibe.CredentialFileName(email, subject, orgID)
+	fileName := mistralvibe.CredentialFileName(email, subject, orgID, wsID)
 	label := strings.TrimSpace(email)
 	if label == "" {
 		label = strings.TrimSpace(subject)

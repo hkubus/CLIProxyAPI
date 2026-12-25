@@ -20,8 +20,9 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// RequestMistralVibeToken initiates the Mistral Vibe OIDC authentication flow
-// (browser PKCE by default, or RFC 8628 device flow when flow=device is requested).
+// RequestMistralVibeToken initiates the Mistral Vibe OIDC authentication flow.
+// It defaults to RFC 8628 device flow so multiple users can authenticate concurrently
+// without conflicting on loopback port 8766; pass flow=browser to use loopback PKCE.
 func (h *Handler) RequestMistralVibeToken(c *gin.Context) {
 	ctx := context.Background()
 	ctx = PopulateAuthContext(ctx, c)
@@ -38,7 +39,7 @@ func (h *Handler) RequestMistralVibeToken(c *gin.Context) {
 		}
 	}
 
-	if flow == "device" {
+	if flow != "browser" {
 		h.requestMistralVibeDeviceToken(c, ctx, cfg, sessionProxyURL)
 		return
 	}
@@ -178,6 +179,7 @@ func (h *Handler) requestMistralVibeDeviceToken(c *gin.Context, ctx context.Cont
 	RegisterOAuthSessionWithProxy(state, constant.MistralVibe, sessionProxyURL)
 	respPayload := gin.H{
 		"status":                    "ok",
+		"flow":                      "device",
 		"url":                       verificationURL,
 		"verification_uri":          deviceAuth.VerificationURI,
 		"verification_uri_complete": deviceAuth.VerificationURIComplete,

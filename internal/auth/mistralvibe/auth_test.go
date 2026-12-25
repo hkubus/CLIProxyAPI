@@ -314,3 +314,26 @@ func TestImportLocalCredentials(t *testing.T) {
 		}
 	})
 }
+
+func TestMultiUserCredentialFileNamesDistinct(t *testing.T) {
+	alice := CredentialFileName("alice@example.com", "sub-alice", "org-1", "ws-1")
+	bob := CredentialFileName("bob@example.com", "sub-bob", "org-2", "ws-2")
+	aliceOrg2 := CredentialFileName("alice@example.com", "sub-alice", "org-9", "ws-9")
+	aliceRepeat := CredentialFileName("alice@example.com", "sub-alice", "org-1", "ws-1")
+
+	if alice == bob {
+		t.Fatalf("expected distinct filenames for different users, got %q", alice)
+	}
+	if alice == aliceOrg2 {
+		t.Fatalf("expected distinct filenames for same user in different orgs, got %q", alice)
+	}
+	if alice != aliceRepeat {
+		t.Fatalf("expected deterministic filename for same user+org+workspace: %q vs %q", alice, aliceRepeat)
+	}
+
+	k1 := APIKeyCredentialFileName("", "sk-key-one-1234567890")
+	k2 := APIKeyCredentialFileName("", "sk-key-two-0987654321")
+	if k1 == k2 {
+		t.Fatalf("expected distinct filenames for different API keys, got %q", k1)
+	}
+}

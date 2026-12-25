@@ -351,6 +351,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 		if strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") {
 			s.asyncProbeAntigravityCapabilities(ctx, a, key)
 		}
+		if strings.EqualFold(strings.TrimSpace(a.Provider), constant.MistralVibe) {
+			s.asyncProbeMistralVibeModels(ctx, a, key, fence, excluded, authKind)
+		}
 		return published
 	}
 

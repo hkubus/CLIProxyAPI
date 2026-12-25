@@ -499,6 +499,13 @@ func SetLocalModelCatalogs(local bool) {
 	catalogRuntime.local = local
 }
 
+// LocalModelCatalogs reports whether local-only model catalog mode is enabled.
+func LocalModelCatalogs() bool {
+	catalogRuntime.Lock()
+	defer catalogRuntime.Unlock()
+	return catalogRuntime.local
+}
+
 // StartModelCatalogUpdaters binds process-wide readers to the service lifetime.
 func StartModelCatalogUpdaters(ctx context.Context, sources CatalogSources, home bool) {
 	StartModelCatalogUpdatersWithProxyProvider(ctx, sources, home, nil)
