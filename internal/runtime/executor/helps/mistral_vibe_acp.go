@@ -29,7 +29,8 @@ import (
 
 const (
 	// MistralVibeACPModeEnv controls whether Mistral Vibe requests route through vibe-acp.
-	// Supported values: "auto" (default), "true"/"1"/"always", "false"/"0"/"never".
+	// Supported values: "never" (default), "auto" (best effort), "true"/"1"/"always",
+	// "false"/"0"/"never".
 	MistralVibeACPModeEnv = "MISTRAL_VIBE_USE_ACP"
 	// MistralVibeACPBinEnv overrides the vibe-acp executable (or command + args).
 	MistralVibeACPBinEnv = "MISTRAL_VIBE_ACP_BIN"
@@ -123,7 +124,9 @@ type MistralVibeACPCallbacks struct {
 }
 
 // ResolveMistralVibeACPDecision decides whether a finalized OpenAI request payload should
-// execute via vibe-acp (which bills Mistral Vibe subscription budget) or direct HTTP.
+// execute via vibe-acp or direct HTTP. Both transports bill the same Vibe allowance, so the
+// choice is about fidelity and latency: ACP runs a whole Vibe session per request and cannot
+// carry client-defined tools, while direct HTTP supports tools at a fraction of the cost.
 func ResolveMistralVibeACPDecision(auth *cliproxyauth.Auth, finalizedPayload []byte) (MistralVibeACPDecision, error) {
 	mode := resolveMistralVibeACPMode(auth)
 	if mode == "never" {
@@ -167,10 +170,12 @@ func resolveMistralVibeACPMode(auth *cliproxyauth.Auth) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "1", "true", "yes", "on", "always", "force", "required":
 		return "always"
+	case "auto", "best-effort", "prefer":
+		return "auto"
 	case "0", "false", "no", "off", "never", "http", "direct":
 		return "never"
 	default:
-		return "auto"
+		return "never"
 	}
 }
 

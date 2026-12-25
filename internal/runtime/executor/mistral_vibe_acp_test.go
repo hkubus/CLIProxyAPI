@@ -557,3 +557,46 @@ func TestMistralVibeExecutor_ACPForcedModeErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestMistralVibeACPDefaultsToDirectHTTP(t *testing.T) {
+	payload := []byte(`{"model":"mistral-5-0-flash","messages":[{"role":"user","content":"hi"}]}`)
+	newAuth := func(metadata map[string]any) *cliproxyauth.Auth {
+		return &cliproxyauth.Auth{ID: "mistral-vibe-default.json", Provider: "mistral-vibe", Metadata: metadata}
+	}
+
+	t.Run("unset mode ignores an available vibe-acp", func(t *testing.T) {
+		t.Setenv(helps.MistralVibeACPModeEnv, "")
+		t.Setenv(helps.MistralVibeACPBinEnv, "/bin/sh")
+		decision, err := helps.ResolveMistralVibeACPDecision(newAuth(nil), payload)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if decision.UseACP {
+			t.Fatalf("expected the direct HTTP path by default, got ACP via %q", decision.Command)
+		}
+	})
+
+	t.Run("auto opts into a discovered vibe-acp", func(t *testing.T) {
+		t.Setenv(helps.MistralVibeACPModeEnv, "auto")
+		t.Setenv(helps.MistralVibeACPBinEnv, "/bin/sh")
+		decision, err := helps.ResolveMistralVibeACPDecision(newAuth(nil), payload)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !decision.UseACP {
+			t.Fatalf("expected ACP in auto mode")
+		}
+	})
+
+	t.Run("auth record overrides the default", func(t *testing.T) {
+		t.Setenv(helps.MistralVibeACPModeEnv, "")
+		t.Setenv(helps.MistralVibeACPBinEnv, "/bin/sh")
+		decision, err := helps.ResolveMistralVibeACPDecision(newAuth(map[string]any{"use_acp": "auto"}), payload)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !decision.UseACP {
+			t.Fatalf("expected ACP when the auth record asks for auto")
+		}
+	})
+}
