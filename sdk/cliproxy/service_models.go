@@ -207,7 +207,11 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	case constant.GoogleUltra:
 		models = sdkAuth.DefaultOAuthModels(provider)
 	case constant.MistralVibe:
-		models = registry.GetMistralVibeModels()
+		if cached, ok := cachedMistralVibeModels(a); ok {
+			models = cached
+		} else {
+			models = registry.GetMistralVibeModels()
+		}
 	case "meta":
 		models = registry.GetMetaModels()
 		if entry := resolveConfigMetaKeyForConfig(cfg, a); entry != nil {
@@ -352,7 +356,7 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 			s.asyncProbeAntigravityCapabilities(ctx, a, key)
 		}
 		if strings.EqualFold(strings.TrimSpace(a.Provider), constant.MistralVibe) {
-			s.asyncProbeMistralVibeModels(ctx, a, key, fence, excluded, authKind)
+			s.asyncProbeMistralVibeModels(ctx, a, key, excluded, authKind)
 		}
 		return published
 	}

@@ -24,6 +24,7 @@ func newAuthManager() *sdkAuth.Manager {
 		sdkAuth.NewDevinAuthenticator(),
 		sdkAuth.NewMetaAuthenticator(),
 		sdkAuth.NewGoogleUltraAuthenticator(),
+		sdkAuth.NewMistralVibeAuthenticator(),
 	)
 	return manager
 }

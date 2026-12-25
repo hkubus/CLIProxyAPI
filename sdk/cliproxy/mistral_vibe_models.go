@@ -14,15 +14,46 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+type mistralVibeCachedCatalog struct {
+	credentialKey string
+	models        []mistralvibe.CatalogModel
+	fetchedAt     time.Time
+}
+
+const mistralVibeCatalogCacheTTL = 30 * time.Minute
+
 var (
 	mistralVibeProbeMu     sync.Mutex
 	mistralVibeProbeActive = make(map[string]struct{})
+	mistralVibeCatalogMu   sync.RWMutex
+	mistralVibeCatalogs    = make(map[string]mistralVibeCachedCatalog)
 )
+
+func mistralVibeCredentialCacheKey(creds helps.MistralVibeCredentials) string {
+	return creds.BaseURL + "|" + creds.AuthMode + "|" + creds.OrganizationID + "|" + creds.WorkspaceID
+}
+
+// cachedMistralVibeModels returns cached live-discovered models for auth if still fresh.
+func cachedMistralVibeModels(a *coreauth.Auth) ([]*ModelInfo, bool) {
+	if a == nil || strings.TrimSpace(a.ID) == "" {
+		return nil, false
+	}
+	creds := helps.ResolveMistralVibeCredentials(a)
+	key := mistralVibeCredentialCacheKey(creds)
+
+	mistralVibeCatalogMu.RLock()
+	entry, ok := mistralVibeCatalogs[a.ID]
+	mistralVibeCatalogMu.RUnlock()
+	if !ok || entry.credentialKey != key || len(entry.models) == 0 || time.Since(entry.fetchedAt) > mistralVibeCatalogCacheTTL {
+		return nil, false
+	}
+	return convertMistralVibeCatalogModels(entry.models, registry.GetMistralVibeModels()), true
+}
 
 // asyncProbeMistralVibeModels fetches the account's live Mistral Vibe model catalog
 // (/v1/model-catalog?surface=vibe-code + /v1/models) in the background so that both
 // Mistral models and any third-party models available on that account appear in /v1/models.
-func (s *Service) asyncProbeMistralVibeModels(ctx context.Context, a *coreauth.Auth, providerKey string, fence modelRegistrationFence, excluded []string, authKind string) {
+func (s *Service) asyncProbeMistralVibeModels(ctx context.Context, a *coreauth.Auth, providerKey string, excluded []string, authKind string) {
 	if s == nil || a == nil || strings.TrimSpace(a.ID) == "" || a.Disabled {
 		return
 	}
@@ -35,6 +66,13 @@ func (s *Service) asyncProbeMistralVibeModels(ctx context.Context, a *coreauth.A
 	}
 	// Skip probing for placeholder/synthetic credentials used in unit tests without a real token.
 	if creds.BaseURL == mistralvibe.DefaultAPIBaseURL && !looksLikeLiveMistralCredential(creds.BearerToken) {
+		return
+	}
+	cacheKey := mistralVibeCredentialCacheKey(creds)
+	mistralVibeCatalogMu.RLock()
+	existing, hasCached := mistralVibeCatalogs[a.ID]
+	mistralVibeCatalogMu.RUnlock()
+	if hasCached && existing.credentialKey == cacheKey && time.Since(existing.fetchedAt) <= mistralVibeCatalogCacheTTL {
 		return
 	}
 
@@ -87,16 +125,48 @@ func (s *Service) asyncProbeMistralVibeModels(ctx context.Context, a *coreauth.A
 			return
 		}
 
+		mistralVibeCatalogMu.Lock()
+		mistralVibeCatalogs[authID] = mistralVibeCachedCatalog{
+			credentialKey: cacheKey,
+			models:        discovered,
+			fetchedAt:     time.Now(),
+		}
+		mistralVibeCatalogMu.Unlock()
+
+		currentAuth := authSnapshot
+		if s.coreManager != nil {
+			liveAuth, okLive := s.coreManager.GetByID(authID)
+			if !okLive || liveAuth == nil || liveAuth.Disabled {
+				return
+			}
+			if liveAuth.CredentialVersion != authSnapshot.CredentialVersion {
+				return
+			}
+			currentAuth = liveAuth.Clone()
+		}
+		latestCfg := s.currentConfig()
+		latestAuthKind := currentAuth.AuthKind()
+		latestExcluded := oauthExcludedModelsForConfig(latestCfg, providerKey, latestAuthKind)
+		if currentAuth.Attributes != nil {
+			if val, ok := currentAuth.Attributes["excluded_models"]; ok && strings.TrimSpace(val) != "" {
+				latestExcluded = strings.Split(val, ",")
+			}
+		}
+		if len(latestExcluded) == 0 && len(excludedCopy) > 0 && currentAuth == authSnapshot {
+			latestExcluded = excludedCopy
+		}
+
 		models := convertMistralVibeCatalogModels(discovered, registry.GetMistralVibeModels())
 		staticPluginModels := s.pluginModelsForProvider(providerKey)
-		models = applyExcludedModels(models, excludedCopy)
-		models = applyOAuthModelAliasForAuth(cfg, providerKey, authKind, authSnapshot.Attributes, models)
-		models = appendDistinctModels(models, applyExcludedModels(staticPluginModels, excludedCopy))
+		models = applyExcludedModels(models, latestExcluded)
+		models = applyOAuthModelAliasForAuth(latestCfg, providerKey, latestAuthKind, currentAuth.Attributes, models)
+		models = appendDistinctModels(models, applyExcludedModels(staticPluginModels, latestExcluded))
 		if len(models) == 0 {
 			return
 		}
-		models = applyOAuthSettingsForAuth(cfg, providerKey, authKind, models)
-		s.registerResolvedModelsForAuthFenced(authSnapshot, fence, providerKey, applyModelPrefixes(models, authSnapshot.Prefix, cfg != nil && cfg.ForceModelPrefix))
+		models = applyOAuthSettingsForAuth(latestCfg, providerKey, latestAuthKind, models)
+		freshFence := newModelRegistrationFence(currentAuth, latestCfg)
+		s.registerResolvedModelsForAuthFenced(currentAuth, freshFence, providerKey, applyModelPrefixes(models, currentAuth.Prefix, latestCfg != nil && latestCfg.ForceModelPrefix))
 	}()
 }
 
