@@ -43,6 +43,7 @@ type staticModelsJSON struct {
 	Devin       []*ModelInfo `json:"devin"`
 	Meta        []*ModelInfo `json:"meta"`
 	GoogleUltra []*ModelInfo `json:"google-ultra"`
+	MistralVibe []*ModelInfo `json:"mistral-vibe"`
 }
 
 // GetClaudeModels returns the standard Claude model definitions.
@@ -605,6 +606,8 @@ func staticModelDefinitionsByChannel(channel string) []*ModelInfo {
 		return data.Meta
 	case "google-ultra":
 		return GetGoogleUltraModels()
+	case "mistral-vibe":
+		return GetMistralVibeModels()
 	default:
 		return nil
 	}
@@ -657,6 +660,221 @@ func GetGoogleUltraModels() []*ModelInfo {
 		return cloneModelInfos(models)
 	}
 	return defaultGoogleUltraModels()
+}
+
+// GetMistralVibeModels returns the Mistral Vibe model definitions.
+// If a remote models.json omits mistral-vibe, this falls back to the built-in catalog.
+func GetMistralVibeModels() []*ModelInfo {
+	if models := getModels().MistralVibe; len(models) > 0 {
+		return cloneModelInfos(models)
+	}
+	return defaultMistralVibeModels()
+}
+
+func defaultMistralVibeModels() []*ModelInfo {
+	return []*ModelInfo{
+		{
+			ID:                        "mistral-large-4-0",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral Large 4",
+			Version:                   "4.0",
+			Description:               "Mistral Large 4 via Mistral Vibe",
+			ContextLength:             1048576,
+			InputTokenLimit:           1048576,
+			OutputTokenLimit:          131072,
+			MaxCompletionTokens:       131072,
+			Thinking:                  &ThinkingSupport{Levels: []string{"low", "medium", "high"}},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-5-flash",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral 5 Flash",
+			Version:                   "5.0",
+			Description:               "Mistral 5 Flash via Mistral Vibe",
+			ContextLength:             1048576,
+			InputTokenLimit:           1048576,
+			OutputTokenLimit:          131072,
+			MaxCompletionTokens:       131072,
+			Thinking:                  &ThinkingSupport{Levels: []string{"low", "high", "max"}},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-5-nano",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral 5 Nano",
+			Version:                   "5.0",
+			Description:               "Mistral 5 Nano via Mistral Vibe",
+			ContextLength:             1048576,
+			InputTokenLimit:           1048576,
+			OutputTokenLimit:          131072,
+			MaxCompletionTokens:       131072,
+			Thinking:                  &ThinkingSupport{Levels: []string{"low", "high", "max"}},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-medium-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral Medium Latest",
+			Version:                   "3.5",
+			Description:               "Mistral Medium Latest via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			Thinking:                  &ThinkingSupport{Levels: []string{"high"}, ZeroAllowed: true},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-vibe-cli-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral Vibe CLI Latest",
+			Version:                   "latest",
+			Description:               "Mistral Vibe CLI Latest",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			Thinking:                  &ThinkingSupport{Levels: []string{"high"}, ZeroAllowed: true},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-vibe-cli-fast",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral Vibe CLI Fast",
+			Version:                   "latest",
+			Description:               "Mistral Vibe CLI Fast utility model",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "mistral-large-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Mistral Large Latest",
+			Version:                   "latest",
+			Description:               "Mistral Large Latest via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "devstral-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Devstral Latest",
+			Version:                   "latest",
+			Description:               "Devstral coding model via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "devstral-medium-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Devstral Medium Latest",
+			Version:                   "latest",
+			Description:               "Devstral Medium coding model via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "devstral-small-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Devstral Small Latest",
+			Version:                   "latest",
+			Description:               "Devstral Small coding model via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "codestral-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Codestral Latest",
+			Version:                   "latest",
+			Description:               "Codestral code model via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "magistral-medium-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Magistral Medium Latest",
+			Version:                   "latest",
+			Description:               "Magistral Medium reasoning model via Mistral Vibe",
+			ContextLength:             262144,
+			InputTokenLimit:           262144,
+			OutputTokenLimit:          65536,
+			MaxCompletionTokens:       65536,
+			Thinking:                  &ThinkingSupport{Levels: []string{"high"}, ZeroAllowed: true},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		},
+		{
+			ID:                        "ministral-8b-latest",
+			Object:                    "model",
+			OwnedBy:                   "mistral",
+			Type:                      "mistral-vibe",
+			DisplayName:               "Ministral 8B Latest",
+			Version:                   "latest",
+			Description:               "Ministral 8B model via Mistral Vibe",
+			ContextLength:             131072,
+			InputTokenLimit:           131072,
+			OutputTokenLimit:          32768,
+			MaxCompletionTokens:       32768,
+			SupportedInputModalities:  []string{"text"},
+			SupportedOutputModalities: []string{"text"},
+		},
+	}
 }
 
 func defaultGoogleUltraModels() []*ModelInfo {
@@ -807,6 +1025,7 @@ func lookupStaticModelInfo(modelID string, additionalCatalog []*ModelInfo) *Mode
 		data.Meta,
 		data.Copilot,
 		data.GoogleUltra,
+		GetMistralVibeModels(),
 		// Keep the existing lookup order for bare IDs shared with independent catalogs.
 		additionalCatalog,
 	} {

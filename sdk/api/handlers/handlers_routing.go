@@ -118,7 +118,7 @@ func isProviderEligibleForOpenAIImage(provider, normalizedModel, originalRequest
 		return false
 	}
 	switch lowerProvider {
-	case "claude", "kimi", "devin", "meta", "copilot", "gemini-interactions", "google-ultra",
+	case "claude", "kimi", "devin", "meta", "copilot", "gemini-interactions", "google-ultra", "mistral-vibe",
 		"iflow", "qwen", "cline", "kiro", "github-copilot", "musecode":
 		return false
 	}

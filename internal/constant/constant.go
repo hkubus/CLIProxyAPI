@@ -30,4 +30,7 @@ const (
 
 	// GoogleUltra represents the Google AI Ultra OAuth provider identifier.
 	GoogleUltra = "google-ultra"
+
+	// MistralVibe represents the Mistral Vibe OIDC/API provider identifier.
+	MistralVibe = "mistral-vibe"
 )

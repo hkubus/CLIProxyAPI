@@ -22,6 +22,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
 	metaauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/meta"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/mistralvibe"
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
@@ -699,6 +700,20 @@ func authGrantFingerprint(auth *coreauth.Auth) string {
 	case *metaauth.MetaTokenStorage:
 		if storage != nil {
 			accessToken = strings.TrimSpace(storage.AccessToken)
+			if email == "" {
+				email = strings.TrimSpace(storage.Email)
+			}
+		}
+	case *mistralvibe.TokenStorage:
+		if storage != nil {
+			accessToken = strings.TrimSpace(storage.IDToken)
+			if accessToken == "" {
+				accessToken = strings.TrimSpace(storage.AccessToken)
+			}
+			if accessToken == "" {
+				accessToken = strings.TrimSpace(storage.APIKey)
+			}
+			refreshToken = strings.TrimSpace(storage.RefreshToken)
 			if email == "" {
 				email = strings.TrimSpace(storage.Email)
 			}

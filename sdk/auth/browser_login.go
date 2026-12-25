@@ -13,6 +13,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/mistralvibe"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
@@ -119,6 +120,29 @@ func BeginBrowserLogin(ctx context.Context, cfg *config.Config, provider, state 
 		data["redirect_uri"], data["nonce"] = redirect, nonce
 		login.URL = googleultra.NewGoogleUltraAuth(cfg, nil).BuildAuthURL(state, nonce, redirect, pkce.CodeChallenge, forceConsent)
 		login.Lifetime = googleultra.SignInTimeout
+	case "mistral-vibe":
+		pkce, err := mistralvibe.GeneratePKCECodes()
+		if err != nil {
+			return nil, err
+		}
+		setPKCE(pkce.CodeVerifier, pkce.CodeChallenge)
+		nonce, errNonce := mistralvibe.GenerateNonce()
+		if errNonce != nil {
+			return nil, errNonce
+		}
+		authSvc := mistralvibe.NewMistralVibeAuth(cfg, nil)
+		meta, errDisc := authSvc.Discover(ctx)
+		if errDisc != nil {
+			return nil, errDisc
+		}
+		redirect := mistralvibe.DefaultRedirectURI
+		data["redirect_uri"] = redirect
+		data["nonce"] = nonce
+		data["authorization_endpoint"] = meta.AuthorizationEndpoint
+		data["token_endpoint"] = meta.TokenEndpoint
+		data["userinfo_endpoint"] = meta.UserInfoEndpoint
+		login.URL, errURL = authSvc.BuildAuthorizationURL(meta, redirect, pkce.CodeChallenge, state, nonce)
+		login.Lifetime = mistralvibe.SignInTimeout
 	default:
 		return nil, errors.New("unsupported browser login provider")
 	}
@@ -202,6 +226,26 @@ func CompleteBrowserLogin(ctx context.Context, cfg *config.Config, session, stat
 			return nil, errors.New("incomplete Google AI Ultra authorization")
 		}
 		return record, nil
+	case "mistral-vibe":
+		if redirect == "" {
+			redirect = mistralvibe.DefaultRedirectURI
+		}
+		authSvc := mistralvibe.NewMistralVibeAuth(cfg, client)
+		var meta *mistralvibe.OIDCMetadata
+		if tokenEndpoint := grantString(data, "token_endpoint"); tokenEndpoint != "" {
+			meta = &mistralvibe.OIDCMetadata{
+				Issuer:                authSvc.Config().Issuer,
+				AuthorizationEndpoint: grantString(data, "authorization_endpoint"),
+				TokenEndpoint:         tokenEndpoint,
+				UserInfoEndpoint:      grantString(data, "userinfo_endpoint"),
+			}
+			authSvc.SetMetadata(meta)
+		}
+		tokenResp, errExchange := authSvc.ExchangeCodeForTokens(ctx, meta, code, redirect, verifier)
+		if errExchange != nil {
+			return nil, errExchange
+		}
+		return FinalizeMistralVibeOIDCLogin(ctx, authSvc, meta, tokenResp)
 	default:
 		return nil, errors.New("unsupported browser login provider")
 	}

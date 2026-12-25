@@ -51,6 +51,14 @@ func BuiltInRefreshReason(a *cliproxyauth.Auth) string {
 			return "missing_refresh_token"
 		}
 		return ""
+	case "mistral-vibe":
+		if strings.EqualFold(grantString(a.Metadata, "auth_mode"), "api_key") {
+			return "api_key_credential"
+		}
+		if MistralVibeRefreshToken(a) == "" {
+			return "missing_refresh_token"
+		}
+		return ""
 	case "":
 		return "no_refresh_handler"
 	}
@@ -84,7 +92,7 @@ func RefreshCredential(ctx context.Context, cfg *config.Config, a *cliproxyauth.
 	}
 	capabilities, _ := LookupOAuthProvider(a.Provider)
 	provider := capabilities.RefreshFamily
-	if client == nil && (provider == "copilot" || provider == "antigravity" || provider == "google-ultra") {
+	if client == nil && (provider == "copilot" || provider == "antigravity" || provider == "google-ultra" || provider == "mistral-vibe") {
 		var proxy config.SDKConfig
 		if cfg != nil {
 			proxy = cfg.SDKConfig
@@ -131,6 +139,8 @@ func RefreshCredential(ctx context.Context, cfg *config.Config, a *cliproxyauth.
 		updated, err = RefreshCopilot(ctx, client, a, grantString(a.Metadata, "refresh_token"))
 	case "google-ultra":
 		updated, err = RefreshGoogleUltra(ctx, cfg, a, client, "")
+	case "mistral-vibe":
+		updated, err = RefreshMistralVibe(ctx, cfg, a, client)
 	}
 	return GrantRefreshResult{Auth: updated, Acquired: updated != nil && err == nil}, err
 }

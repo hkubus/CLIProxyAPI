@@ -302,6 +302,7 @@ func baselineExecutorAuths() []*coreauth.Auth {
 		constant.Gemini,
 		constant.GeminiInteractions,
 		constant.GoogleUltra,
+		constant.MistralVibe,
 		"vertex",
 		"aistudio",
 		"antigravity",
@@ -391,6 +392,8 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 		s.registerExecutor(executor.NewGeminiInteractionsExecutor(cfg))
 	case constant.GoogleUltra:
 		s.registerExecutor(executor.NewGoogleUltraExecutor(cfg))
+	case constant.MistralVibe:
+		s.registerExecutor(executor.NewMistralVibeExecutor(cfg))
 	case "vertex":
 		s.registerExecutor(executor.NewGeminiVertexExecutor(cfg))
 	case "aistudio":

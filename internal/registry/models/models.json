@@ -7295,5 +7295,313 @@
         "text"
       ]
     }
+  ],
+  "mistral-vibe": [
+    {
+      "id": "mistral-large-4-0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral Large 4",
+      "version": "4.0",
+      "description": "Mistral Large 4 via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-5-flash",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral 5 Flash",
+      "version": "5.0",
+      "description": "Mistral 5 Flash via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-5-nano",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral 5 Nano",
+      "version": "5.0",
+      "description": "Mistral 5 Nano via Mistral Vibe",
+      "context_length": 1048576,
+      "inputTokenLimit": 1048576,
+      "outputTokenLimit": 131072,
+      "max_completion_tokens": 131072,
+      "thinking": {
+        "levels": [
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-medium-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral Medium Latest",
+      "version": "3.5",
+      "description": "Mistral Medium Latest via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "thinking": {
+        "levels": [
+          "high"
+        ],
+        "zero_allowed": true
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-vibe-cli-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral Vibe CLI Latest",
+      "version": "latest",
+      "description": "Mistral Vibe CLI Latest",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "thinking": {
+        "levels": [
+          "high"
+        ],
+        "zero_allowed": true
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-vibe-cli-fast",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral Vibe CLI Fast",
+      "version": "latest",
+      "description": "Mistral Vibe CLI Fast utility model",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "mistral-large-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Mistral Large Latest",
+      "version": "latest",
+      "description": "Mistral Large Latest via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "devstral-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Devstral Latest",
+      "version": "latest",
+      "description": "Devstral coding model via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "devstral-medium-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Devstral Medium Latest",
+      "version": "latest",
+      "description": "Devstral Medium coding model via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "devstral-small-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Devstral Small Latest",
+      "version": "latest",
+      "description": "Devstral Small coding model via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "codestral-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Codestral Latest",
+      "version": "latest",
+      "description": "Codestral code model via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "magistral-medium-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Magistral Medium Latest",
+      "version": "latest",
+      "description": "Magistral Medium reasoning model via Mistral Vibe",
+      "context_length": 262144,
+      "inputTokenLimit": 262144,
+      "outputTokenLimit": 65536,
+      "max_completion_tokens": 65536,
+      "thinking": {
+        "levels": [
+          "high"
+        ],
+        "zero_allowed": true
+      },
+      "supportedInputModalities": [
+        "text",
+        "image"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    },
+    {
+      "id": "ministral-8b-latest",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "mistral",
+      "type": "mistral-vibe",
+      "display_name": "Ministral 8B Latest",
+      "version": "latest",
+      "description": "Ministral 8B model via Mistral Vibe",
+      "context_length": 131072,
+      "inputTokenLimit": 131072,
+      "outputTokenLimit": 32768,
+      "max_completion_tokens": 32768,
+      "supportedInputModalities": [
+        "text"
+      ],
+      "supportedOutputModalities": [
+        "text"
+      ]
+    }
   ]
 }

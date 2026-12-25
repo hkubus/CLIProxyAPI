@@ -125,6 +125,9 @@ func run() (exitStatus int) {
 	var devinLogin bool
 	var metaLogin bool
 	var googleUltraLogin bool
+	var mistralVibeLogin bool
+	var mistralVibeDeviceLogin bool
+	var mistralVibeImport bool
 	var discoverGateways bool
 	var discoverTimeout int
 	var discoverJSON bool
@@ -161,6 +164,9 @@ func run() (exitStatus int) {
 		devinLogin:                  &devinLogin,
 		metaLogin:                   &metaLogin,
 		googleUltraLogin:            &googleUltraLogin,
+		mistralVibeLogin:            &mistralVibeLogin,
+		mistralVibeDeviceLogin:      &mistralVibeDeviceLogin,
+		mistralVibeImport:           &mistralVibeImport,
 		discoverGateways:            &discoverGateways,
 		discoverTimeout:             &discoverTimeout,
 		discoverJSON:                &discoverJSON,
@@ -657,7 +663,7 @@ func run() (exitStatus int) {
 		ProxyURL:     loginProxyURL,
 	}
 
-	commandMode := vertexImport != "" || siwcBind != "" || antigravityLogin || codexLogin || codexDeviceLogin || claudeLogin || kimiLogin || kimiAILogin || xaiLogin || copilotLogin || devinLogin || metaLogin || googleUltraLogin
+	commandMode := vertexImport != "" || siwcBind != "" || antigravityLogin || codexLogin || codexDeviceLogin || claudeLogin || kimiLogin || kimiAILogin || xaiLogin || copilotLogin || devinLogin || metaLogin || googleUltraLogin || mistralVibeLogin || mistralVibeDeviceLogin || mistralVibeImport
 	cloudConfigMissing := isCloudDeploy && !configFileExists
 	homeMode := configLoadedFromHome || (cfg != nil && cfg.Home.Enabled)
 	exampleAPIKeySafeMode := shouldEnableExampleAPIKeySafeMode(cfg, commandMode, tuiMode, standalone, cloudConfigMissing, homeMode)
@@ -741,6 +747,12 @@ func run() (exitStatus int) {
 		cmd.DoMetaLogin(cfg, options)
 	} else if googleUltraLogin {
 		cmd.DoGoogleUltraLogin(cfg, options)
+	} else if mistralVibeLogin {
+		cmd.DoMistralVibeLogin(cfg, options)
+	} else if mistralVibeDeviceLogin {
+		cmd.DoMistralVibeDeviceLogin(cfg, options)
+	} else if mistralVibeImport {
+		cmd.DoMistralVibeImport(cfg, "")
 	} else {
 		// In cloud deploy mode without config file, just wait for shutdown signals
 		if isCloudDeploy && !configFileExists {
@@ -957,6 +969,9 @@ type serverFlagPointers struct {
 	devinLogin                  *bool
 	metaLogin                   *bool
 	googleUltraLogin            *bool
+	mistralVibeLogin            *bool
+	mistralVibeDeviceLogin      *bool
+	mistralVibeImport           *bool
 	discoverGateways            *bool
 	discoverTimeout             *int
 	discoverJSON                *bool
@@ -993,6 +1008,9 @@ func newDiscardServerFlagPointers() *serverFlagPointers {
 		devinLogin:                  new(bool),
 		metaLogin:                   new(bool),
 		googleUltraLogin:            new(bool),
+		mistralVibeLogin:            new(bool),
+		mistralVibeDeviceLogin:      new(bool),
+		mistralVibeImport:           new(bool),
 		discoverGateways:            new(bool),
 		discoverTimeout:             new(int),
 		discoverJSON:                new(bool),
@@ -1029,6 +1047,9 @@ func registerServerFlags(fs *flag.FlagSet, opts *serverFlagPointers) {
 	fs.BoolVar(opts.devinLogin, "devin-login", false, "Login to Devin using OAuth")
 	fs.BoolVar(opts.metaLogin, "meta-login", false, "Login to Meta using OAuth")
 	fs.BoolVar(opts.googleUltraLogin, "google-ultra-login", false, "Login to Google AI Ultra using OAuth")
+	fs.BoolVar(opts.mistralVibeLogin, "mistral-vibe-login", false, "Login to Mistral Vibe using OIDC browser PKCE flow")
+	fs.BoolVar(opts.mistralVibeDeviceLogin, "mistral-vibe-device-login", false, "Login to Mistral Vibe using OIDC device code flow")
+	fs.BoolVar(opts.mistralVibeImport, "mistral-vibe-import", false, "Import existing local Mistral Vibe OIDC session or API key")
 	fs.BoolVar(opts.discoverGateways, "discover", false, "Discover local AI gateways and CPA instances on the LAN")
 	fs.IntVar(opts.discoverTimeout, "discover-timeout", 3, "Timeout in seconds for LAN discovery (default 3s)")
 	fs.BoolVar(opts.discoverJSON, "discover-json", false, "Output discovered gateways in JSON format")

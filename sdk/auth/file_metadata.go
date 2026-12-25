@@ -85,6 +85,8 @@ func OAuthFileIdentity(provider string, metadata map[string]any) (string, string
 		} else {
 			provider = "kimi"
 		}
+	case "mistral-vibe", "mistral_vibe":
+		provider = "mistral-vibe"
 	}
 	label := provider
 	if provider == "copilot" {
@@ -223,6 +225,17 @@ func syncProviderRouting(a *coreauth.Auth, metadata map[string]any, changed map[
 				delete(a.Attributes, "plan_type")
 			}
 			ApplyCodexPlan(metadata, a.Attributes)
+		}
+	case "mistral-vibe":
+		for _, key := range []string{"base_url", "organization_id", "workspace_id", "auth_mode", "email", "subject"} {
+			if !touched(key) {
+				continue
+			}
+			if v := grantString(metadata, key); v != "" {
+				a.Attributes[key] = v
+			} else if changed != nil {
+				delete(a.Attributes, key)
+			}
 		}
 	}
 }

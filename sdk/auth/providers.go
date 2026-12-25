@@ -29,6 +29,7 @@ func builtInGrants(register func(Authenticator, string, string, ...string)) {
 	register(NewXAIAuthenticator(), "xai", "xai", "x-ai", "x.ai", "grok")
 	register(NewDevinAuthenticator(), "devin", "", "cognition")
 	register(NewGoogleUltraAuthenticator(), "google-ultra", "google-ultra", "google_ultra", "google-ai-ultra")
+	register(NewMistralVibeAuthenticator(), "mistral-vibe", "mistral-vibe", "mistral", "vibe", "mistral_vibe")
 	register(NewKimiAuthenticator(), "", "kimi")
 	register(NewKimiAIAuthenticator(), "", "kimi")
 	register(NewKimiAIDotAuthenticator(), "", "kimi")
