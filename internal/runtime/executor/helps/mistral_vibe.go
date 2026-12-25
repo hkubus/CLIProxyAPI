@@ -2,12 +2,15 @@ package helps
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/mistralvibe"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -190,6 +193,30 @@ func NormalizeMistralVibeModel(model string) string {
 		return strings.TrimSpace(trimmed[len("mistral-vibe/"):])
 	}
 	return trimmed
+}
+
+// ApplyMistralVibeHeaders sets the headers a Mistral Vibe request carries: the
+// bearer credential, the OIDC tenant ids, an Accept matching stream, and the Vibe
+// User-Agent. Client headers win over the default User-Agent only.
+func ApplyMistralVibeHeaders(r *http.Request, creds MistralVibeCredentials, stream bool, clientHeaders http.Header) {
+	r.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(creds.BearerToken) != "" {
+		r.Header.Set("Authorization", "Bearer "+strings.TrimSpace(creds.BearerToken))
+	}
+	if creds.AuthMode == mistralvibe.AuthModeOIDC {
+		if strings.TrimSpace(creds.OrganizationID) != "" {
+			r.Header.Set(mistralvibe.HeaderOrganizationID, strings.TrimSpace(creds.OrganizationID))
+		}
+		if strings.TrimSpace(creds.WorkspaceID) != "" {
+			r.Header.Set(mistralvibe.HeaderWorkspaceID, strings.TrimSpace(creds.WorkspaceID))
+		}
+	}
+	if stream {
+		r.Header.Set("Accept", "text/event-stream")
+	} else {
+		r.Header.Set("Accept", "application/json")
+	}
+	misc.EnsureHeader(r.Header, util.ResolveClientHeaders(r, clientHeaders), "User-Agent", mistralvibe.DefaultUserAgent)
 }
 
 // NormalizeMistralVibeRequestDoc normalizes an OpenAI-format chat completion payload

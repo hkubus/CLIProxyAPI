@@ -15,7 +15,6 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/mistralvibe"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -54,7 +53,7 @@ func (e *MistralVibeExecutor) PrepareRequest(req *http.Request, auth *cliproxyau
 		return nil
 	}
 	creds := helps.ResolveMistralVibeCredentials(auth)
-	applyMistralVibeHeaders(req, creds, false, nil)
+	helps.ApplyMistralVibeHeaders(req, creds, false, nil)
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes
@@ -183,7 +182,7 @@ func (e *MistralVibeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Au
 	if err != nil {
 		return resp, err
 	}
-	applyMistralVibeHeaders(httpReq, creds, false, opts.Headers)
+	helps.ApplyMistralVibeHeaders(httpReq, creds, false, opts.Headers)
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes
@@ -318,7 +317,7 @@ func (e *MistralVibeExecutor) ExecuteStream(ctx context.Context, auth *cliproxya
 	if err != nil {
 		return nil, err
 	}
-	applyMistralVibeHeaders(httpReq, creds, true, opts.Headers)
+	helps.ApplyMistralVibeHeaders(httpReq, creds, true, opts.Headers)
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes
@@ -608,27 +607,6 @@ func (e *MistralVibeExecutor) Refresh(ctx context.Context, auth *cliproxyauth.Au
 	}
 	client := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 30*time.Second)
 	return sdkauth.RefreshMistralVibe(ctx, e.cfg, auth, client)
-}
-
-func applyMistralVibeHeaders(r *http.Request, creds helps.MistralVibeCredentials, stream bool, clientHeaders http.Header) {
-	r.Header.Set("Content-Type", "application/json")
-	if strings.TrimSpace(creds.BearerToken) != "" {
-		r.Header.Set("Authorization", "Bearer "+strings.TrimSpace(creds.BearerToken))
-	}
-	if creds.AuthMode == mistralvibe.AuthModeOIDC {
-		if strings.TrimSpace(creds.OrganizationID) != "" {
-			r.Header.Set(mistralvibe.HeaderOrganizationID, strings.TrimSpace(creds.OrganizationID))
-		}
-		if strings.TrimSpace(creds.WorkspaceID) != "" {
-			r.Header.Set(mistralvibe.HeaderWorkspaceID, strings.TrimSpace(creds.WorkspaceID))
-		}
-	}
-	if stream {
-		r.Header.Set("Accept", "text/event-stream")
-	} else {
-		r.Header.Set("Accept", "application/json")
-	}
-	misc.EnsureHeader(r.Header, util.ResolveClientHeaders(r, clientHeaders), "User-Agent", mistralvibe.DefaultUserAgent)
 }
 
 func mistralVibeChunkHasFinishReason(payload []byte) bool {
