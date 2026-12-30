@@ -2009,6 +2009,13 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			}
 			return cliproxyexecutor.Response{}, errPick
 		}
+		if !acquireRequestAuthSlot(ctx, auth) {
+			// The auth reached its max-concurrency cap after selection (a concurrent
+			// request took the last slot). Skip it without a cooldown and re-pick.
+			tried[auth.ID] = struct{}{}
+			lastErr = keepPreferredCandidateError(lastErr, newAuthConcurrencyBusyError(routeModel, provider))
+			continue
+		}
 
 		keepaliveForProvider := isAntigravityKeepalive && canonicalSchedulingProvider(provider) == "antigravity"
 		setAntigravityKeepaliveMetadata(&opts, keepaliveForProvider)
@@ -2795,6 +2802,13 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				selection.End("missing_execution_target")
 			}
 			return nil, &Error{Code: "executor_not_found", Message: "executor not registered"}
+		}
+		if !acquireRequestAuthSlot(ctx, auth) {
+			// The auth reached its max-concurrency cap after selection (a concurrent
+			// request took the last slot). Skip it without a cooldown and re-pick.
+			tried[auth.ID] = struct{}{}
+			lastErr = keepPreferredCandidateError(lastErr, newAuthConcurrencyBusyError(routeModel, provider))
+			continue
 		}
 		if homeMode {
 			m.observeHomeRetryLimit(auth, selection, homeRetryLimit)

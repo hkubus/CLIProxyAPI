@@ -868,14 +868,22 @@ func preferCodexWebsocketAuths(ctx context.Context, provider string, available [
 }
 
 func collectAvailableByPriority(auths []*Auth, model string, now time.Time) (available map[int][]*Auth, cooldownCount int, earliest time.Time) {
-	return collectAvailableByPriorityForRequest(nil, auths, model, now)
+	available, cooldownCount, _, earliest = collectAvailableByPriorityForRequest(nil, auths, model, now)
+	return available, cooldownCount, earliest
 }
 
-func collectAvailableByPriorityForRequest(ctx context.Context, auths []*Auth, model string, now time.Time, clientHeaders ...http.Header) (available map[int][]*Auth, cooldownCount int, earliest time.Time) {
+func collectAvailableByPriorityForRequest(ctx context.Context, auths []*Auth, model string, now time.Time, clientHeaders ...http.Header) (available map[int][]*Auth, cooldownCount int, concurrencyCappedCount int, earliest time.Time) {
 	available = make(map[int][]*Auth)
 	for i := 0; i < len(auths); i++ {
 		candidate := auths[i]
 		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, model, now, clientHeaders...)
+		if !blocked && authConcurrencyCapped(candidate) {
+			// At its max-concurrency cap: temporarily busy, so exclude it from
+			// selection without marking a cooldown. Selection falls through to a
+			// free auth in the same or a lower priority tier.
+			concurrencyCappedCount++
+			continue
+		}
 		if !blocked {
 			priority := authPriority(candidate)
 			available[priority] = append(available[priority], candidate)
@@ -888,7 +896,7 @@ func collectAvailableByPriorityForRequest(ctx context.Context, auths []*Auth, mo
 			earliest = next
 		}
 	}
-	return available, cooldownCount, earliest
+	return available, cooldownCount, concurrencyCappedCount, earliest
 }
 
 func getAvailableAuths(auths []*Auth, provider, model string, now time.Time) ([]*Auth, error) {
@@ -934,8 +942,13 @@ func getAvailableAuthsWithPriorityModeForRequest(ctx context.Context, auths []*A
 		return nil, &Error{Code: "auth_not_found", Message: "no auth candidates"}
 	}
 
-	availableByPriority, cooldownCount, earliest := collectAvailableByPriorityForRequest(ctx, auths, model, now, clientHeaders...)
+	availableByPriority, cooldownCount, concurrencyCappedCount, earliest := collectAvailableByPriorityForRequest(ctx, auths, model, now, clientHeaders...)
 	if len(availableByPriority) == 0 {
+		if concurrencyCappedCount == len(auths) && len(auths) > 0 {
+			// Every candidate is at its max-concurrency cap: report a clean,
+			// retryable busy error instead of a cooldown or a doomed request.
+			return nil, newAuthConcurrencyBusyError(model, provider)
+		}
 		if cooldownCount == len(auths) && !earliest.IsZero() {
 			providerForError := provider
 			if providerForError == "mixed" {
@@ -1027,6 +1040,31 @@ func highestPriorityAuths(auths []*Auth) []*Auth {
 		}
 	}
 	return highest
+}
+
+// boundAuthMatchesHighestTier reports whether a session-bound auth belongs to the
+// highest priority tier present among the currently available candidates. When any
+// available candidate has a strictly higher priority, the lower-priority binding is
+// bypassed so selection moves to the higher tier. Because availability already
+// excludes disabled, cooled-down, and max-concurrency-capped auths, only currently
+// eligible candidates trigger a bypass. Same-tier bindings always match.
+func boundAuthMatchesHighestTier(available []*Auth, bound *Auth) bool {
+	if bound == nil {
+		return false
+	}
+	boundPriority := authPriority(bound)
+	for _, candidate := range available {
+		if candidate != nil && authPriority(candidate) > boundPriority {
+			return false
+		}
+	}
+	return true
+}
+
+// shouldBypassLowerPriorityBinding reports whether the opt-in policy rejects a
+// bound auth because a strictly higher-priority auth is currently eligible.
+func (s *SessionAffinitySelector) shouldBypassLowerPriorityBinding(available []*Auth, bound *Auth) bool {
+	return s != nil && s.preferHigherPriority && !boundAuthMatchesHighestTier(available, bound)
 }
 
 // Pick selects the next available auth for the provider in a round-robin manner.
@@ -1374,16 +1412,17 @@ func availabilityBlock(unavailable, quotaExceeded bool, nextRetryAfter, nextReco
 // It extracts session ID from multiple sources and maintains session-to-auth
 // mappings with automatic failover when the bound auth becomes unavailable.
 type SessionAffinitySelector struct {
-	fallback            Selector
-	cache               *SessionCache
-	matcher             *cliproxysession.MerklePrefixMatcher
-	subagentAffinity    bool
-	rebindOnQuotaOnly   bool
-	rebindOnNever       bool
-	rebindOnNeverModels atomic.Pointer[SessionRebindModels]
-	startedAtMu         sync.RWMutex
-	startedAt           time.Time
-	startedAtOverridden bool
+	fallback             Selector
+	cache                *SessionCache
+	matcher              *cliproxysession.MerklePrefixMatcher
+	subagentAffinity     bool
+	rebindOnQuotaOnly    bool
+	rebindOnNever        bool
+	preferHigherPriority bool
+	rebindOnNeverModels  atomic.Pointer[SessionRebindModels]
+	startedAtMu          sync.RWMutex
+	startedAt            time.Time
+	startedAtOverridden  bool
 }
 
 const (
@@ -1800,11 +1839,12 @@ func (s *SessionAffinitySelector) unavailableBoundAuthError(ctx context.Context,
 
 // SessionAffinityConfig configures the session affinity selector.
 type SessionAffinityConfig struct {
-	Fallback         Selector
-	TTL              time.Duration
-	SubagentAffinity *bool
-	RebindOn         string
-	RebindOnModels   []string
+	Fallback             Selector
+	TTL                  time.Duration
+	SubagentAffinity     *bool
+	RebindOn             string
+	RebindOnModels       []string
+	PreferHigherPriority bool
 }
 
 // NewSessionAffinitySelector creates a new session-aware selector.
@@ -1830,13 +1870,14 @@ func NewSessionAffinitySelectorWithConfig(cfg SessionAffinityConfig) *SessionAff
 	rebindMode := normalizeSessionAffinityRebindOn(cfg.RebindOn)
 	cache := NewSessionCache(cfg.TTL)
 	selector := &SessionAffinitySelector{
-		fallback:          cfg.Fallback,
-		cache:             cache,
-		matcher:           cliproxysession.NewMerklePrefixMatcher(cfg.TTL),
-		subagentAffinity:  subagentAffinity,
-		rebindOnQuotaOnly: rebindMode == SessionAffinityRebindOnQuota,
-		rebindOnNever:     rebindMode == SessionAffinityRebindOnNever,
-		startedAt:         cache.now(),
+		fallback:             cfg.Fallback,
+		cache:                cache,
+		matcher:              cliproxysession.NewMerklePrefixMatcher(cfg.TTL),
+		subagentAffinity:     subagentAffinity,
+		rebindOnQuotaOnly:    rebindMode == SessionAffinityRebindOnQuota,
+		rebindOnNever:        rebindMode == SessionAffinityRebindOnNever,
+		preferHigherPriority: cfg.PreferHigherPriority,
+		startedAt:            cache.now(),
 	}
 	cache.protectModel = selector.isPerModelRebindNever
 	selector.SetRebindOnModels(cfg.RebindOnModels)
@@ -1902,10 +1943,12 @@ func (s *SessionAffinitySelector) Trees() *cliproxysession.InMemorySessionTreeSt
 // are absolute authority. Requests without those signals use the Merkle LCP
 // matcher before retaining the legacy derived/hash fallback behavior.
 //
-// An established binding outranks credential priority: a bound credential that is still
-// available is reused even when a higher-priority credential recovers. Credential priority
-// applies to cold bindings, requests without a session, and genuine bound-credential
-// failover, so the fallback selector only ever receives the highest available priority tier.
+// By default, an established binding outranks credential priority. When
+// PreferHigherPriority is enabled, a bound credential is reused only while it
+// belongs to the highest currently available priority tier: a strictly
+// higher-priority eligible credential bypasses the lower-priority binding and the
+// session rebinds to the higher tier. Same-tier bindings stay sticky, and the
+// fallback selector only ever receives the highest available priority tier.
 //
 // Note: The cache key includes provider, session ID, and model to handle cases where
 // a session uses multiple models (e.g., gemini-2.5-pro and gemini-3-flash-preview)
@@ -2339,8 +2382,16 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		}
 	}
 	if cacheHit {
+		priorityBypass := false
 		for _, auth := range available {
 			if auth.ID == cachedAuthID {
+				if s.shouldBypassLowerPriorityBinding(available, auth) {
+					// A strictly higher priority tier is currently eligible; bypass the
+					// lower-priority binding and rebind to the higher tier below.
+					priorityBypass = true
+					entry.Infof("session-affinity: cache hit bypassed for higher-priority tier | session=%s bound_auth=%s provider=%s model=%s", truncateSessionID(primaryID), auth.ID, provider, model)
+					break
+				}
 				if cachedCrossAccount && opts.Metadata != nil {
 					opts.Metadata[cliproxyexecutor.CrossAccountFailoverMetadataKey] = true
 				}
@@ -2349,7 +2400,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 				return s.pickWithAffinityReservation(ctx, provider, model, opts, available, auth, &reservation)
 			}
 		}
-		if s.rebindNeverForModel(model) || (isAG && cachedCrossAccount && !aliasAffinityOnly && isAntigravityBindingProvider(cachedProvider)) {
+		if !priorityBypass && (s.rebindNeverForModel(model) || (isAG && cachedCrossAccount && !aliasAffinityOnly && isAntigravityBindingProvider(cachedProvider))) {
 			bind(cachedAuthID, false, cachedCrossAccount, cachedProvider)
 			errBound := s.unavailableBoundAuthError(ctx, availabilityCandidates, model, opts, cachedAuthID, now)
 			entry.Infof("session-affinity: cache hit but bound auth unavailable, refusing failover | session=%s bound_auth=%s code=%s provider=%s model=%s", truncateSessionID(primaryID), cachedAuthID, errBound.Code, provider, model)
@@ -2358,7 +2409,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		if err != nil {
 			return nil, err
 		}
-		preserveBinding := s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, cachedAuthID, now)
+		preserveBinding := !priorityBypass && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, cachedAuthID, now)
 		var (
 			auth          *Auth
 			calledAdvisor bool
@@ -2461,6 +2512,10 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		if parentAuthID, parentXA := s.cache.latestSessionAuthWithState(fallbackID, providers, callerScope); parentAuthID != "" {
 			for _, auth := range available {
 				if auth.ID == parentAuthID {
+					if s.shouldBypassLowerPriorityBinding(available, auth) {
+						entry.Infof("session-affinity: guardian binding bypassed for higher-priority tier | session=%s parent=%s bound_auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
+						continue
+					}
 					crossAccount := mergeReleasedCrossAccount(auth, parentXA)
 					if crossAccount && opts.Metadata != nil {
 						opts.Metadata[cliproxyexecutor.CrossAccountFailoverMetadataKey] = true
@@ -2502,9 +2557,15 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			fallbackHit = cachedAuthID != ""
 		}
 		if fallbackHit {
+			priorityBypass := false
 			for _, auth := range available {
 				if auth.ID == cachedAuthID {
 					if !isSubagent || s.subagentAffinity {
+						if s.shouldBypassLowerPriorityBinding(available, auth) {
+							priorityBypass = true
+							entry.Infof("session-affinity: fallback binding bypassed for higher-priority tier | session=%s fallback=%s bound_auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
+							break
+						}
 						crossAccount := mergeReleasedCrossAccount(auth, fallbackXA)
 						if crossAccount && opts.Metadata != nil {
 							opts.Metadata[cliproxyexecutor.CrossAccountFailoverMetadataKey] = true
@@ -2519,13 +2580,13 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 					}
 				}
 			}
-			if !isSubagent && !isFork && (s.rebindNeverForModel(model) || (isAG && fallbackXA && !fallbackAffinityOnly && isAntigravityBindingProvider(fallbackProvider))) {
+			if !priorityBypass && !isSubagent && !isFork && (s.rebindNeverForModel(model) || (isAG && fallbackXA && !fallbackAffinityOnly && isAntigravityBindingProvider(fallbackProvider))) {
 				bind(cachedAuthID, false, fallbackXA, fallbackProvider)
 				errBound := s.unavailableBoundAuthError(ctx, availabilityCandidates, model, opts, cachedAuthID, now)
 				entry.Infof("session-affinity: fallback cache hit but bound auth unavailable, refusing failover | session=%s fallback=%s bound_auth=%s code=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), cachedAuthID, errBound.Code, provider, model)
 				return nil, errBound
 			}
-			if !isSubagent && !isFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, cachedAuthID, now) {
+			if !priorityBypass && !isSubagent && !isFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, cachedAuthID, now) {
 				auth, err := s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, &reservation)
 				if err != nil {
 					return nil, err
@@ -3372,9 +3433,15 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 	}
 	if ok {
 		matchedCrossAccount = match.CrossAccount
+		priorityBypass := false
 		for _, auth := range available {
 			if auth == nil || auth.ID != match.AuthID {
 				continue
+			}
+			if s.shouldBypassLowerPriorityBinding(available, auth) {
+				priorityBypass = true
+				entry.Infof("session-affinity: LCP binding bypassed for higher-priority tier | session=%s prefix=%d bound_auth=%s provider=%s model=%s", truncateSessionID(match.SessionID), match.PrefixLength, auth.ID, provider, model)
+				break
 			}
 			if match.SessionID != "" {
 				opts.Metadata[cliproxyexecutor.LCPAffinitySessionIDMetadataKey] = match.SessionID
@@ -3420,7 +3487,7 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 			return picked, true, errPick
 		}
 
-		if !match.IsFork && s.rebindNeverForModel(model) && match.AuthID != "" {
+		if !priorityBypass && !match.IsFork && s.rebindNeverForModel(model) && match.AuthID != "" {
 			if bindRes, boundOK := s.matcher.BindFingerprintsWithSessionIDIfNotReleased(matchedNamespace, fingerprints, tailFingerprints, envDigest, minPrefixLength, match.AuthID, match.SessionID, startGen); boundOK && bindRes.SessionID != "" {
 				opts.Metadata[cliproxyexecutor.LCPAffinitySessionIDMetadataKey] = bindRes.SessionID
 				opts.Metadata[cliproxyexecutor.CanonicalSessionIDMetadataKey] = bindRes.SessionID
@@ -3463,7 +3530,7 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 		} else if match.PreviousAuthID != "" {
 			failedOverFromAuthID = match.PreviousAuthID
 		}
-		if !match.IsFork && match.AuthID != "" && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, match.AuthID, now) {
+		if !priorityBypass && !match.IsFork && match.AuthID != "" && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, match.AuthID, now) {
 			preservedAuthID = match.AuthID
 		}
 	}

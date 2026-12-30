@@ -69,3 +69,13 @@ func CandidatePriority(attributes map[string]string) int {
 	}
 	return priority
 }
+
+// CandidateMaxConcurrency returns the per-credential concurrency cap of a credential.
+// A missing, malformed, or non-positive value means unlimited (0).
+func CandidateMaxConcurrency(attributes map[string]string) int {
+	cap, err := strconv.Atoi(strings.TrimSpace(attributes[AttributeMaxConcurrency]))
+	if err != nil || cap <= 0 {
+		return 0
+	}
+	return cap
+}

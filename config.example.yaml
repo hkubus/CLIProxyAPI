@@ -256,6 +256,10 @@ routing:
   # Empty by default. Ignored when routing.session-affinity is false.
   # session-affinity-rebind-on-models:
   #   - "claude-fable-5-2"
+  # When true, a lower-priority session binding is bypassed whenever a strictly
+  # higher-priority credential is eligible. Same-tier bindings remain sticky.
+  # Default: false. Ignored when routing.session-affinity is false.
+  # session-affinity-prefer-higher-priority: false
 
   # When true, unprefixed model requests only use credentials without a prefix (except when prefix == model name).
   force-model-prefix: false
@@ -1113,6 +1117,7 @@ upstream:
 #       base-url: "https://openrouter.ai/api/v1" # The base URL of the provider.
 #       support-prompt-cache-key: false # optional: derive prompt_cache_key for requests from all input protocols
 #       disable-cooling: false # optional provider override: true disables cooling, false enables it; omit to inherit global
+#       # max-concurrency: 1 # optional per-credential in-flight cap; 0 or omitted means unlimited
 #       request-retry: 3 # optional per-provider override; 0 disables additional rounds; omit or set < 0 to inherit global
 #       request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
 #         - status: 400
@@ -1131,6 +1136,7 @@ upstream:
 #       keys:
 #         - api-key: "sk-or-v1-...b780"
 #           weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
+#           # max-concurrency: 1 # optional per-key cap override; omitted inherits the provider value; 0 means unlimited
 #           proxy-url: "socks5://proxy.example.com:1080" # optional: per-key proxy override
 #           # proxy-url: "direct" # optional: explicit direct connect for this credential
 #           # connection-pool: # optional: per-key override of the group pool block

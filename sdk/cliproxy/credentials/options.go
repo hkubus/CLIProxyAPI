@@ -81,6 +81,20 @@ func ApplyWeight(weight *int, attrs map[string]string) {
 	}
 }
 
+// ApplyMaxConcurrency projects the effective per-credential concurrency cap.
+// The provider-level value applies unless a key-level override is present; an
+// explicit key-level zero clears the cap for that key. Non-positive effective
+// values mean unlimited and are not projected.
+func ApplyMaxConcurrency(providerMax int, keyMax *int, attrs map[string]string) {
+	effective := providerMax
+	if keyMax != nil {
+		effective = *keyMax
+	}
+	if effective > 0 {
+		attrs[auth.AttributeMaxConcurrency] = strconv.Itoa(effective)
+	}
+}
+
 // ApplyVertexAttributes sets credential-wide routing options. Standalone model
 // routing reads the full config, including aliases that inherit these defaults.
 func ApplyVertexAttributes(compat config.VertexCompatKey, attrs map[string]string) {

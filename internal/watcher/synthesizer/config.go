@@ -96,6 +96,9 @@ func (s *ConfigSynthesizer) ConfigCredentials(ctx *SynthesisContext) ([]ConfigCr
 	if errValidate := ctx.Config.ValidateCredentialWeights(); errValidate != nil {
 		return nil, fmt.Errorf("synthesize config API key auths: %w", errValidate)
 	}
+	if errValidate := ctx.Config.ValidateCredentialMaxConcurrency(); errValidate != nil {
+		return nil, fmt.Errorf("synthesize config API key auths: %w", errValidate)
+	}
 
 	// Gemini API Keys
 	out = append(out, s.synthesizeGeminiKeys(ctx)...)
@@ -403,6 +406,7 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []Conf
 			}
 			credentials.ApplyAccountID(accountID, attrs)
 			credentials.ApplyWeight(entry.Weight, attrs)
+			credentials.ApplyMaxConcurrency(compat.MaxConcurrency, entry.MaxConcurrency, attrs)
 			if key != "" {
 				attrs["api_key"] = key
 			}
@@ -455,6 +459,7 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []Conf
 				attrs["priority"] = strconv.Itoa(compat.Priority)
 			}
 			credentials.ApplyAccountID(compat.AccountID, attrs)
+			credentials.ApplyMaxConcurrency(compat.MaxConcurrency, nil, attrs)
 			if hash := diff.ComputeOpenAICompatModelsHash(compat.Models); hash != "" {
 				attrs["models_hash"] = hash
 			}

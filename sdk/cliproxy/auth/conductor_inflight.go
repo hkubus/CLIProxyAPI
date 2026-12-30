@@ -38,6 +38,56 @@ type inFlightScope struct {
 	tracker  *inFlightTracker
 	provider string
 	done     sync.Once
+	// authMu guards the per-auth max-concurrency slot held by this scope. At most
+	// one auth slot is held at a time; acquiring a different auth releases the
+	// previous one, and end releases whatever slot is still held.
+	authMu  sync.Mutex
+	authID  string
+	authCap int
+}
+
+// acquireAuth acquires the per-auth max-concurrency slot for auth on this scope.
+// It reports whether the slot was acquired; false means the auth is at its cap.
+// Re-acquiring the same auth keeps the existing slot; acquiring a different auth
+// releases the previous auth's slot first. A non-positive cap holds no slot.
+func (s *inFlightScope) acquireAuth(auth *Auth) bool {
+	if s == nil || auth == nil {
+		return true
+	}
+	cap := authMaxConcurrency(auth)
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if s.authID == auth.ID && s.authCap == cap {
+		return true
+	}
+	if s.authID != "" {
+		globalAuthConcurrency.release(s.authID)
+		s.authID = ""
+		s.authCap = 0
+	}
+	if cap <= 0 {
+		return true
+	}
+	if !globalAuthConcurrency.tryAcquire(auth.ID, cap) {
+		return false
+	}
+	s.authID = auth.ID
+	s.authCap = cap
+	return true
+}
+
+// releaseAuthSlot releases any per-auth max-concurrency slot held by this scope.
+func (s *inFlightScope) releaseAuthSlot() {
+	if s == nil {
+		return
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if s.authID != "" {
+		globalAuthConcurrency.release(s.authID)
+		s.authID = ""
+		s.authCap = 0
+	}
 }
 
 // setProvider updates the provider attribution of an in-flight scope without
@@ -63,10 +113,16 @@ func (s *inFlightScope) setProvider(provider string) {
 
 // end releases the scope exactly once.
 func (s *inFlightScope) end() {
-	if s == nil || s.tracker == nil {
+	if s == nil {
 		return
 	}
 	s.done.Do(func() {
+		// Release the per-auth max-concurrency slot exactly once, on every exit
+		// path (completion, error, cancellation, or stream close).
+		s.releaseAuthSlot()
+		if s.tracker == nil {
+			return
+		}
 		t := s.tracker
 		t.mu.Lock()
 		defer t.mu.Unlock()
@@ -224,4 +280,19 @@ func updateInFlightScopeProvider(ctx context.Context, provider string) {
 	}
 	scope, _ := ctx.Value(inFlightScopeContextKey{}).(*inFlightScope)
 	scope.setProvider(provider)
+}
+
+// acquireRequestAuthSlot acquires the per-auth max-concurrency slot for auth on
+// the request's in-flight scope. It reports whether the slot was acquired; a
+// false result means the auth reached its cap after selection and should be
+// skipped without a cooldown. Without a scope (Home mode) it always succeeds.
+func acquireRequestAuthSlot(ctx context.Context, auth *Auth) bool {
+	if ctx == nil || auth == nil {
+		return true
+	}
+	scope, _ := ctx.Value(inFlightScopeContextKey{}).(*inFlightScope)
+	if scope == nil {
+		return true
+	}
+	return scope.acquireAuth(auth)
 }

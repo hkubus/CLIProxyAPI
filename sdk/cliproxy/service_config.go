@@ -57,12 +57,13 @@ type configCommit struct {
 }
 
 type routingRuntimeState struct {
-	strategy                      string
-	sessionAffinity               bool
-	sessionAffinityTTL            time.Duration
-	sessionAffinitySubagents      bool
-	sessionAffinityRebindOn       string
-	sessionAffinityRebindOnModels []string
+	strategy                            string
+	sessionAffinity                     bool
+	sessionAffinityTTL                  time.Duration
+	sessionAffinitySubagents            bool
+	sessionAffinityRebindOn             string
+	sessionAffinityRebindOnModels       []string
+	sessionAffinityPreferHigherPriority bool
 }
 
 func (s routingRuntimeState) sameSelectorConfigExceptRebindOnModels(other routingRuntimeState) bool {
@@ -70,7 +71,8 @@ func (s routingRuntimeState) sameSelectorConfigExceptRebindOnModels(other routin
 		s.sessionAffinity == other.sessionAffinity &&
 		s.sessionAffinityTTL == other.sessionAffinityTTL &&
 		s.sessionAffinitySubagents == other.sessionAffinitySubagents &&
-		s.sessionAffinityRebindOn == other.sessionAffinityRebindOn
+		s.sessionAffinityRebindOn == other.sessionAffinityRebindOn &&
+		s.sessionAffinityPreferHigherPriority == other.sessionAffinityPreferHigherPriority
 }
 
 func (s routingRuntimeState) equal(other routingRuntimeState) bool {
@@ -105,6 +107,7 @@ func normalizedRoutingRuntimeState(cfg *config.Config) routingRuntimeState {
 		state.sessionAffinitySubagents = *cfg.Routing.SessionAffinitySubagents
 	}
 	if state.sessionAffinity {
+		state.sessionAffinityPreferHigherPriority = cfg.Routing.SessionAffinityPreferHigherPriority
 		switch strings.ToLower(strings.TrimSpace(cfg.Routing.SessionAffinityRebindOn)) {
 		case coreauth.SessionAffinityRebindOnQuota:
 			state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnQuota
@@ -137,11 +140,12 @@ func newRoutingSelectorWithExisting(state routingRuntimeState, existing coreauth
 	if state.sessionAffinity {
 		subagents := state.sessionAffinitySubagents
 		selector = coreauth.NewSessionAffinitySelectorWithConfig(coreauth.SessionAffinityConfig{
-			Fallback:         selector,
-			TTL:              state.sessionAffinityTTL,
-			SubagentAffinity: &subagents,
-			RebindOn:         state.sessionAffinityRebindOn,
-			RebindOnModels:   state.sessionAffinityRebindOnModels,
+			Fallback:             selector,
+			TTL:                  state.sessionAffinityTTL,
+			SubagentAffinity:     &subagents,
+			RebindOn:             state.sessionAffinityRebindOn,
+			RebindOnModels:       state.sessionAffinityRebindOnModels,
+			PreferHigherPriority: state.sessionAffinityPreferHigherPriority,
 		})
 	}
 	return selector
@@ -176,6 +180,10 @@ func (s *Service) commitConfigUpdate(newCfg *config.Config) configCommit {
 	}
 	if errValidate := newCfg.ValidateCredentialWeights(); errValidate != nil {
 		log.WithError(errValidate).Warn("rejected config update with invalid credential weights")
+		return configCommit{}
+	}
+	if errValidate := newCfg.ValidateCredentialMaxConcurrency(); errValidate != nil {
+		log.WithError(errValidate).Warn("rejected config update with invalid credential max-concurrency")
 		return configCommit{}
 	}
 

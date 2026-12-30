@@ -914,6 +914,12 @@ type RoutingConfig struct {
 	// Matching ignores case and thinking suffixes (e.g. "claude-fable-5-2(high)" matches
 	// "claude-fable-5-2"). Empty by default. Ignored when SessionAffinity is false.
 	SessionAffinityRebindOnModels []string `yaml:"session-affinity-rebind-on-models,omitempty" json:"session-affinity-rebind-on-models,omitempty"`
+
+	// SessionAffinityPreferHigherPriority allows an established session binding to be
+	// bypassed when a strictly higher-priority credential is currently eligible.
+	// Default: false, preserving the existing affinity-before-priority behavior.
+	// Ignored when SessionAffinity is false.
+	SessionAffinityPreferHigherPriority bool `yaml:"session-affinity-prefer-higher-priority,omitempty" json:"session-affinity-prefer-higher-priority,omitempty"`
 }
 
 // OAuthModelAlias defines a model ID alias for a specific channel.
@@ -1464,6 +1470,10 @@ type OpenAICompatibility struct {
 	// Higher values are preferred; defaults to 0.
 	Priority int `yaml:"priority,omitempty" json:"priority,omitempty"`
 
+	// MaxConcurrency caps how many requests may execute concurrently on each credential
+	// synthesized from this provider. 0 or unset means unlimited.
+	MaxConcurrency int `yaml:"max-concurrency,omitempty" json:"max-concurrency,omitempty"`
+
 	// Disabled prevents this provider from being used for routing.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 
@@ -1517,6 +1527,10 @@ type OpenAICompatibilityAPIKey struct {
 	// Weight controls proportional selection under weighted-round-robin.
 	// An omitted value defaults to 1; non-positive values exclude this credential; maximum 1,000,000.
 	Weight *int `yaml:"weight,omitempty" json:"weight,omitempty"`
+
+	// MaxConcurrency overrides the provider-level max-concurrency for this key.
+	// Nil inherits the provider value; an explicit 0 means unlimited for this key.
+	MaxConcurrency *int `yaml:"max-concurrency,omitempty" json:"max-concurrency,omitempty"`
 
 	// ProxyURL overrides the global proxy setting for this API key if provided.
 	ProxyURL string `yaml:"proxy-url,omitempty" json:"proxy-url,omitempty"`

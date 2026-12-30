@@ -1131,12 +1131,20 @@ func (m *Manager) availableAuthsForRouteModelForRequest(ctx context.Context, aut
 
 	availableByPriority := make(map[int][]*Auth)
 	cooldownCount := 0
+	concurrencyCappedCount := 0
 	unauthorizedCount := 0
 	var earliest time.Time
 	var blockingReasons CredentialBlockingSummary
 	for _, candidate := range auths {
 		checkModel := m.selectionModelForAuth(candidate, routeModel)
 		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now, clientHeaders...)
+		if !blocked && authConcurrencyCapped(candidate) {
+			// At its max-concurrency cap: temporarily busy, so exclude it from
+			// selection without marking a cooldown. Selection falls through to a
+			// free auth in the same or a lower priority tier.
+			concurrencyCappedCount++
+			continue
+		}
 		if !blocked {
 			priority := authPriority(candidate)
 			availableByPriority[priority] = append(availableByPriority[priority], candidate)
@@ -1157,6 +1165,11 @@ func (m *Manager) availableAuthsForRouteModelForRequest(ctx context.Context, aut
 	}
 
 	if len(availableByPriority) == 0 {
+		if concurrencyCappedCount == len(auths) && len(auths) > 0 {
+			// Every candidate is at its max-concurrency cap: report a clean,
+			// retryable busy error instead of a cooldown or a doomed request.
+			return nil, newAuthConcurrencyBusyError(routeModel, provider)
+		}
 		lastCandidateErr := latestCandidateErrorForModel(auths, func(candidate *Auth) string {
 			return m.selectionModelForAuth(candidate, routeModel)
 		})
@@ -2568,7 +2581,32 @@ func (m *Manager) useSchedulerFastPath() bool {
 	if m == nil || m.scheduler == nil {
 		return false
 	}
-	return isBuiltInSelector(m.Selector())
+	if !isBuiltInSelector(m.Selector()) {
+		return false
+	}
+	// A per-credential max-concurrency cap is dynamic: it clears when an in-flight
+	// slot releases, which the scheduler's cached availability state cannot track.
+	// Fall back to the legacy per-pick path so the cap is re-evaluated every pick.
+	if m.hasConcurrencyCappedAuth() {
+		return false
+	}
+	return true
+}
+
+// hasConcurrencyCappedAuth reports whether any registered auth carries a
+// max-concurrency cap, which requires per-pick availability re-evaluation.
+func (m *Manager) hasConcurrencyCappedAuth() bool {
+	if m == nil {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, candidate := range m.auths {
+		if authMaxConcurrency(candidate) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func shouldRetrySchedulerPick(err error) bool {
